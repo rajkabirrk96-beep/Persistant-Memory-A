@@ -1,0 +1,251 @@
+{% extends "base.html" %}
+{% block content %}
+
+{% set pct = ((rnd - 1) / total_rounds * 100) | int %}
+
+<div class="progress-label">Round {{ rnd }} of {{ total_rounds }} — Confidence Rating</div>
+<div class="progress-bar">
+  <div class="progress-fill" style="width:{{ pct }}%"></div>
+</div>
+
+<!-- Allocation summary -->
+<div class="card">
+  <h2>Round {{ rnd }} — Your Allocation Decision</h2>
+  <p>You have confirmed your allocation for this round.</p>
+  <div style="display:flex;gap:12px;margin:20px 0;">
+    <div style="flex:1;background:var(--light);border-radius:10px;padding:20px;
+                text-align:center;border:2px solid var(--blue);">
+      <div style="font-size:12px;color:var(--muted);margin-bottom:6px;
+                  text-transform:uppercase;letter-spacing:0.5px;">Stock A — {{ sa }}</div>
+      <div style="font-size:36px;font-weight:bold;color:#0F6E56;">${{ alloc_a }}</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px;">
+        Real-Time: <strong style="color:{% if '+' in change_a %}#0F6E56{% else %}#A32D2D{% endif %};">{{ change_a }}</strong>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;color:var(--muted);font-size:24px;font-weight:bold;">+</div>
+    <div style="flex:1;background:#FAF5FF;border-radius:10px;padding:20px;
+                text-align:center;border:2px solid #6B21A8;">
+      <div style="font-size:12px;color:var(--muted);margin-bottom:6px;
+                  text-transform:uppercase;letter-spacing:0.5px;">Stock B — {{ sb }}</div>
+      <div style="font-size:36px;font-weight:bold;color:#6B21A8;">${{ alloc_b }}</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px;">
+        Real-Time: <strong style="color:{% if '+' in change_b %}#0F6E56{% else %}#A32D2D{% endif %};">{{ change_b }}</strong>
+      </div>
+    </div>
+  </div>
+  <div style="text-align:center;padding:10px;background:var(--gray);
+              border-radius:8px;color:var(--muted);font-size:14px;">
+    Total: <strong style="color:var(--navy);">$1,000</strong>
+  </div>
+</div>
+
+<!-- Confidence — custom slider starting from zero -->
+<form method="POST" action="/round/{{ rnd }}/confidence/submit">
+  <input type="hidden" id="confValue" name="confidence" value="">
+
+  <div class="card">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
+      <div class="step-circle">2</div>
+      <h3 style="margin:0;">Confidence Measurement</h3>
+    </div>
+    <p>Now that you have made your allocation — how confident are you
+      that you identified the better investment opportunity this round?</p>
+    <p style="font-size:13px;color:var(--muted);">
+      Click anywhere on the bar below or drag to set your confidence level.
+    </p>
+
+    <!-- Scale numbers above -->
+    <div style="display:flex;justify-content:space-between;
+                font-size:11px;color:var(--muted);margin-bottom:8px;
+                padding:0 2px;">
+      <span>0</span><span>10</span><span>20</span><span>30</span>
+      <span>40</span><span>50</span><span>60</span><span>70</span>
+      <span>80</span><span>90</span><span>100</span>
+    </div>
+
+    <!-- Custom slider track — starts completely empty -->
+    <div id="sliderTrack"
+      style="position:relative;height:20px;background:#E2E8F0;
+             border-radius:99px;cursor:pointer;user-select:none;
+             -webkit-user-select:none;"
+      onmousedown="startDrag(event)"
+      ontouchstart="startTouch(event)">
+
+      <!-- Fill — starts at zero width -->
+      <div id="sliderFill"
+        style="position:absolute;left:0;top:0;height:100%;width:0%;
+               background:var(--blue);border-radius:99px;
+               transition:background 0.3s;pointer-events:none;"></div>
+
+      <!-- Knob — hidden until first click -->
+      <div id="sliderKnob"
+        style="position:absolute;top:50%;width:24px;height:24px;
+               background:white;border:3px solid var(--blue);
+               border-radius:50%;transform:translate(-50%,-50%);
+               left:0%;display:none;pointer-events:none;
+               box-shadow:0 2px 6px rgba(0,0,0,0.2);"></div>
+    </div>
+
+    <!-- Scale labels below -->
+    <div style="display:flex;justify-content:space-between;
+                font-size:11px;color:var(--muted);margin-top:8px;">
+      <span>Not confident at all</span>
+      <span>Extremely confident</span>
+    </div>
+
+    <!-- Prompt — shown before interaction -->
+    <div id="confPrompt"
+      style="margin-top:20px;padding:20px;background:var(--gray);
+             border-radius:10px;text-align:center;color:var(--muted);
+             font-size:15px;border:2px dashed var(--border);">
+      ☝ Click or drag the bar above to set your confidence level
+    </div>
+
+    <!-- Display — shown after interaction -->
+    <div id="confDisplay"
+      style="display:none;margin-top:20px;padding:20px;
+             background:var(--gray);border-radius:10px;text-align:center;">
+      <div style="font-size:13px;color:var(--muted);margin-bottom:8px;
+                  text-transform:uppercase;letter-spacing:1px;">
+        Your Confidence Level
+      </div>
+      <div style="display:flex;align-items:baseline;
+                  justify-content:center;gap:4px;">
+        <span id="confNum"
+          style="font-size:60px;font-weight:bold;line-height:1;
+                 color:var(--blue);transition:color 0.2s;">0</span>
+        <span id="confPct"
+          style="font-size:28px;font-weight:bold;color:var(--blue);">%</span>
+      </div>
+      <div id="confLabel"
+        style="font-size:15px;color:var(--muted);margin-top:6px;"></div>
+    </div>
+
+    <div id="confWarning"
+      style="color:var(--red);font-size:13px;margin-top:10px;display:none;">
+      ⚠ Please set your confidence level before continuing.
+    </div>
+  </div>
+
+  <button type="submit" class="btn btn-full" onclick="return checkConf()">
+    Submit Confidence → See Stock Movement
+  </button>
+</form>
+
+<script>
+var confTouched = false;
+var isDragging = false;
+
+var labels = {
+  0:"No confidence at all", 10:"Very low confidence",
+  20:"Low confidence", 30:"Somewhat low confidence",
+  40:"Below average confidence", 50:"Moderate confidence",
+  60:"Above average confidence", 70:"Fairly confident",
+  80:"High confidence", 90:"Very high confidence",
+  100:"Extremely confident"
+};
+
+function getLabel(v) {
+  var keys=Object.keys(labels).map(Number).sort(function(a,b){return a-b;});
+  for(var i=keys.length-1;i>=0;i--){
+    if(v>=keys[i]) return labels[keys[i]];
+  }
+  return labels[0];
+}
+
+function getColor(v) {
+  if(v < 30) return '#A32D2D';
+  if(v < 50) return '#BA7517';
+  if(v < 70) return '#2E5090';
+  return '#0F6E56';
+}
+
+function setConfidence(pct) {
+  // pct is 0 to 100
+  pct = Math.max(0, Math.min(100, Math.round(pct)));
+  confTouched = true;
+
+  var color = getColor(pct);
+
+  // Update hidden input
+  document.getElementById('confValue').value = pct;
+
+  // Update fill and knob
+  document.getElementById('sliderFill').style.width = pct + '%';
+  document.getElementById('sliderFill').style.background = color;
+
+  var knob = document.getElementById('sliderKnob');
+  knob.style.display = 'block';
+  knob.style.left = pct + '%';
+  knob.style.borderColor = color;
+
+  // Show display, hide prompt and warning
+  document.getElementById('confPrompt').style.display = 'none';
+  document.getElementById('confDisplay').style.display = 'block';
+  document.getElementById('confWarning').style.display = 'none';
+
+  // Update numbers
+  document.getElementById('confNum').textContent = pct;
+  document.getElementById('confNum').style.color = color;
+  document.getElementById('confPct').style.color = color;
+  document.getElementById('confLabel').textContent = getLabel(pct);
+}
+
+function getPctFromEvent(e, track) {
+  var rect = track.getBoundingClientRect();
+  var x = e.clientX - rect.left;
+  var pct = (x / rect.width) * 100;
+  return pct;
+}
+
+function startDrag(e) {
+  e.preventDefault();
+  isDragging = true;
+  var track = document.getElementById('sliderTrack');
+  setConfidence(getPctFromEvent(e, track));
+
+  function onMove(e) {
+    if (isDragging) {
+      setConfidence(getPctFromEvent(e, track));
+    }
+  }
+  function onUp() {
+    isDragging = false;
+    document.removeEventListener('mousemove', onMove);
+    document.removeEventListener('mouseup', onUp);
+  }
+  document.addEventListener('mousemove', onMove);
+  document.addEventListener('mouseup', onUp);
+}
+
+function startTouch(e) {
+  e.preventDefault();
+  var track = document.getElementById('sliderTrack');
+  var rect = track.getBoundingClientRect();
+  var touch = e.touches[0];
+  var x = touch.clientX - rect.left;
+  setConfidence((x / rect.width) * 100);
+
+  function onMove(e) {
+    var touch = e.touches[0];
+    var x = touch.clientX - rect.left;
+    setConfidence((x / rect.width) * 100);
+  }
+  function onEnd() {
+    track.removeEventListener('touchmove', onMove);
+    track.removeEventListener('touchend', onEnd);
+  }
+  track.addEventListener('touchmove', onMove, {passive:false});
+  track.addEventListener('touchend', onEnd);
+}
+
+function checkConf() {
+  if (!confTouched) {
+    document.getElementById('confWarning').style.display = 'block';
+    document.getElementById('sliderTrack').scrollIntoView({behavior:'smooth'});
+    return false;
+  }
+  return true;
+}
+</script>
+{% endblock %}
